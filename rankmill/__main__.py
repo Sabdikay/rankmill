@@ -3,6 +3,7 @@ from dataclasses import fields
 from importlib import metadata
 import json
 from pathlib import Path
+import sys
 import unicodedata
 
 from .data import download, read_rows
@@ -258,6 +259,11 @@ def main():
     )
     cmp_cmd.add_argument("first", type=Path, help="baseline run test.json")
     cmp_cmd.add_argument("second", type=Path, help="candidate run test.json")
+    val_cmd = commands.add_parser(
+        "validate",
+        help="check documents, queries, and qrels and report all problems",
+    )
+    val_cmd.add_argument("data", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "fetch":
@@ -299,6 +305,19 @@ def main():
             from .compare_runs import compare_test_runs
 
             print(json.dumps(compare_test_runs(args.first, args.second), indent=2))
+        elif args.command == "validate":
+            from .validate import validate_dataset
+
+            problems, stats = validate_dataset(args.data)
+            if problems:
+                for problem in problems:
+                    print(problem, file=sys.stderr)
+                sys.exit(1)
+            print(
+                f"Valid dataset {args.data}: {stats['documents']} documents, "
+                f"{stats['queries']} queries, {stats['train_judgments']} train / "
+                f"{stats['test_judgments']} test positive judgments."
+            )
         else:
             if args.jsonl:
                 _search_jsonl(args.data, args.out, args.query, args.limit)
