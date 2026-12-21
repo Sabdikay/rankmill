@@ -1,4 +1,11 @@
+import json
 import unittest
+from dataclasses import asdict
+from decimal import Decimal
+
+import numpy as np
+
+import numpy as np
 
 from rankmill import Index, Recipe
 
@@ -40,12 +47,42 @@ class InputValidationTests(unittest.TestCase):
                     index.prepare(bad)
                 self.assertIn("query", str(caught.exception))
 
+    def test_callable_scorer_requires_one_finite_score_per_document(self):
+        index = Index({key: {"text": "cat"} for key in ("a", "b", "c")})
+        for scores in (
+            [1], [1, 2, 3, 4], [[1, 2, 3]],
+            [np.nan, 1, 2], [1, np.inf, 2], [1, 2, -np.inf],
+            ["high", "low", "low"],
+        ):
+            with self.subTest(scores=scores):
+                with self.assertRaisesRegex(ValueError, "scorer"):
+                    index.search("cat", lambda features, n: np.array(scores))
+
+        self.assertEqual(index.search("cat", lambda features, n: np.array([2, 2, 3])),
+                         ["c", "a", "b"])
+
     def test_valid_documents_missing_title_and_empty_index_still_work(self):
         index = Index({"a": {"text": "red"}, "b": {"title": "red", "text": ""}})
         self.assertEqual(index.search("Red"), ["a", "b"])
         self.assertEqual(index.search("red", Recipe(title=3), k=1), ["b"])
         self.assertEqual(index.search("blue"), [])
         self.assertEqual(Index({}).search("cat"), [])
+
+    def test_recipe_normalizes_decimal_and_numpy_numbers(self):
+        recipe = Recipe(
+            k1=Decimal("1.2"),
+            b=np.int64(1),
+            title=np.float32(2.0),
+            rarity=Decimal("3.5"),
+            coverage=np.float64(0.5),
+        )
+        for name in ("k1", "b", "title", "rarity", "coverage"):
+            self.assertIs(type(getattr(recipe, name)), float)
+        self.assertEqual(json.loads(json.dumps(asdict(recipe)))["k1"], 1.2)
+
+        index = Index({"a": {"text": "cat"}})
+        plain = Recipe(k1=1.2, b=1, title=2.0, rarity=3.5, coverage=0.5)
+        self.assertEqual(index.search("cat", recipe), index.search("cat", plain))
 
 
 if __name__ == "__main__":

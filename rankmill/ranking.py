@@ -39,6 +39,9 @@ class Recipe:
                 raise ValueError(f"recipe {name} must be finite, got {value!r}")
             if not in_range(number):
                 raise ValueError(f"recipe {name} {message}, got {value!r}")
+            # Keep the stored recipe JSON-serializable and numpy-free, whichever
+            # numeric type the caller used (Decimal, numpy integer, ...).
+            object.__setattr__(self, name, number)
 
 
 def tokens(text):
@@ -120,7 +123,14 @@ class Index:
         if features is None:
             return []
         if callable(recipe):
-            scores = recipe(features, len(self.ids))
+            scores = np.asarray(recipe(features, len(self.ids)))
+            if scores.shape != (len(self.ids),):
+                raise ValueError(
+                    f"scorer must return one score per document: "
+                    f"expected shape {(len(self.ids),)}, got {scores.shape}"
+                )
+            if scores.dtype.kind not in "iuf" or not np.isfinite(scores).all():
+                raise ValueError("scorer must return finite real scores")
         else:
             ids, body, title, idf, length, count = features
             tf = body + recipe.title * title
