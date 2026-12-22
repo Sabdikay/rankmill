@@ -17,7 +17,7 @@ from ._night_compat import (
     PROGRESS_ENGINE,
     TUNE_FALLBACK_ENGINE,
 )
-from .data import fingerprint, judgments, read_rows
+from .data import check_input_unicode, fingerprint, judgments, read_rows
 from .experiment import compare_run, engine_id, evaluate, save
 from .formulas import CHOICES, compile_score, propose, remaining, source
 from .ranking import Index
@@ -209,6 +209,7 @@ def overnight(folder, out, hours, limit, seed, *, low_memory=False, redact_queri
         raise ValueError("hours and trials must be positive, seed must be nonnegative")
     if not (folder / "qrels/test.tsv").is_file():
         raise ValueError("missing qrels/test.tsv for final evaluation")
+    check_input_unicode(folder)
     out.mkdir(exist_ok=True, parents=True)
     if (out / "run.json").exists():
         raise ValueError("use a separate output directory for overnight")
