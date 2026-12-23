@@ -67,6 +67,23 @@ class JsonlSurrogateTests(unittest.TestCase):
         self.assertIn("meta", message)
         self.assertIn("U+D800", message)
 
+    def test_tune_without_test_qrels_rejects_bad_query_before_creating_output(self):
+        (self.root / "corpus.jsonl").write_text('{"_id":"d","text":"ok"}', encoding="utf-8")
+        queries = self.root / "queries.jsonl"
+        queries.write_text(r'{"_id":"q","text":"\udc00"}', encoding="utf-8")
+        (self.root / "qrels").mkdir()
+        (self.root / "qrels/train.tsv").write_text(
+            "query-id\tcorpus-id\tscore\nq\td\t1\n", encoding="utf-8"
+        )
+        out = self.root / "new-output"
+        proc = subprocess.run(
+            [sys.executable, "-m", "rankmill", "tune", str(self.root), "--out", str(out)],
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertIn(f"{queries}:1 row['text'] contains lone surrogate U+DC00", proc.stderr)
+        self.assertFalse(out.exists())
+
     def test_training_rejects_bad_query_before_creating_output(self):
         (self.root / "corpus.jsonl").write_text('{"_id":"d","text":"one"}\n', encoding="utf-8")
         path = self.root / "queries.jsonl"

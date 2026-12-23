@@ -14,6 +14,7 @@ from ._night_compat import (
     BOUNDED_CACHE_ENGINE,
     LEGACY_DEFAULT_ENGINE,
     PRE_PROGRESS_ENGINE,
+    PRE_SURROGATE_ENGINE,
     PROGRESS_ENGINE,
     TUNE_FALLBACK_ENGINE,
 )
@@ -100,7 +101,10 @@ def checkpoint(db, folder, seed, *, low_memory=False):
         )
         same_search = (
             meta["engine"] == PROGRESS_ENGINE
-            and saved == {**meta, "engine": PRE_PROGRESS_ENGINE}
+            and (
+                saved == {**meta, "engine": PRE_PROGRESS_ENGINE}
+                or saved == {**meta, "engine": PRE_SURROGATE_ENGINE}
+            )
         )
         if saved != meta and not compatible and not same_search:
             raise ValueError(
