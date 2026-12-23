@@ -3,6 +3,7 @@ from dataclasses import fields
 from importlib import metadata
 import json
 from pathlib import Path
+import sys
 import unicodedata
 
 from .data import download, read_rows
@@ -146,8 +147,26 @@ def _load_search_results(
     return docs, index.top(index.prepare(query), recipe, k=limit)
 
 
+def _no_match_message(docs: dict, query: str) -> str:
+    label = "document" if len(docs) == 1 else "documents"
+    if not query.strip():
+        return f"No matching documents: query is empty (searched {len(docs)} {label})."
+    if not tokens(query):
+        return (
+            f"No matching documents for query {_format_query(query)}: "
+            f"query has no searchable terms (searched {len(docs)} {label})."
+        )
+    return (
+        f"No matching documents for query {_format_query(query)} "
+        f"(searched {len(docs)} {label})."
+    )
+
+
 def _search_jsonl(folder: Path, out: Path, query: str, limit: int = 10) -> None:
     docs, matches = _load_search_results(folder, out, query, limit)
+    if not matches:
+        # Keep stdout valid JSONL.
+        print(_no_match_message(docs, query), file=sys.stderr)
     for rank, key in enumerate(matches, 1):
         doc = docs[key]
         record = {
@@ -165,19 +184,7 @@ _TEXT_FIELD_ESCAPES = {ord(ch): ascii(ch)[1:-1] for ch in "\t\n\r\v\f\x1c\x1d\x1
 def _search_text(folder: Path, out: Path, query: str, limit: int = 10) -> None:
     docs, matches = _load_search_results(folder, out, query, limit)
     if not matches:
-        label = "document" if len(docs) == 1 else "documents"
-        if not query.strip():
-            print(f"No matching documents: query is empty (searched {len(docs)} {label}).")
-        elif not tokens(query):
-            print(
-                f"No matching documents for query {_format_query(query)}: "
-                f"query has no searchable terms (searched {len(docs)} {label})."
-            )
-        else:
-            print(
-                f"No matching documents for query {_format_query(query)} "
-                f"(searched {len(docs)} {label})."
-            )
+        print(_no_match_message(docs, query))
         return
     for key in matches:
         doc = docs[key]
