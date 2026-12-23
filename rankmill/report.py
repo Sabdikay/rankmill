@@ -35,7 +35,7 @@ def render(out, run, summary, rows, queries, *, redact_queries=False):
         delta = row["selected"] - row["baseline"]
         kind = "win" if delta > 0 else "loss" if delta < 0 else "tie"
         query = f"Query #{index}" if redact_queries else escape(queries[row["id"]]["text"])
-        return f"""<tr class="{kind}"><td dir="auto">{query}</td><td>{row["baseline"]:.3f}</td><td>{row["selected"]:.3f}</td><td>{delta:+.3f}</td></tr>"""
+        return f"""<tr class="{kind}" data-order="{index}" data-delta="{delta:.12f}"><td dir="auto">{query}</td><td>{row["baseline"]:.3f}</td><td>{row["selected"]:.3f}</td><td>{delta:+.3f}</td></tr>"""
 
     count = summary["queries"]
     low, high = summary["interval"]
@@ -80,6 +80,7 @@ table{{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:t
 <h2>Query changes</h2>
 <section>
  <select id="result-filter" aria-label="Result filter"><option value="">All ({count})</option><option value="loss">Worse ({summary["losses"]})</option><option value="win">Better ({summary["wins"]})</option><option value="tie">Tied ({count - summary["wins"] - summary["losses"]})</option></select>
+ <select id="sort-order" aria-label="Sort order"><option value="default">Default order</option><option value="delta-asc">Change: low to high</option><option value="delta-desc">Change: high to low</option></select>
  <input id="query-search" type="search" placeholder="Find a query" aria-label="Find a query">
  <button id="reset-filters" type="button">Reset filters</button>
 </section>
@@ -87,7 +88,21 @@ table{{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:t
 <p id="no-matches" role="status" hidden>No queries match the current filters.</p>
 <script>
 const resultFilter=document.querySelector("#result-filter")
+const sortOrder=document.querySelector("#sort-order")
 const querySearch=document.querySelector("#query-search")
+const tbody=document.querySelector("#queries")
+function applySort(){{
+ const mode=sortOrder.value
+ const rows=Array.from(tbody.querySelectorAll("tr"))
+ rows.sort((a,b)=>{{
+  const oa=Number(a.dataset.order), ob=Number(b.dataset.order)
+  if(mode==="default") return oa-ob
+  const da=Number(a.dataset.delta), db=Number(b.dataset.delta)
+  if(da!==db) return mode==="delta-desc" ? db-da : da-db
+  return oa-ob
+ }})
+ for(const row of rows) tbody.appendChild(row)
+}}
 function applyFilters(){{
  const filter=resultFilter.value
  const term=querySearch.value.toLowerCase()
@@ -99,10 +114,13 @@ function applyFilters(){{
  document.querySelector("#no-matches").hidden=visible>0 || !(filter || term)
 }}
 resultFilter.addEventListener("change", applyFilters)
+sortOrder.addEventListener("change", ()=>{{ applySort(); applyFilters() }})
 querySearch.addEventListener("input", applyFilters)
 document.querySelector("#reset-filters").addEventListener("click",()=>{{
  resultFilter.value=""
+ sortOrder.value="default"
  querySearch.value=""
+ applySort()
  applyFilters()
 }})
 </script></html>"""
