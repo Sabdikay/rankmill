@@ -1,6 +1,33 @@
 """Standalone report. All data stays in the output directory."""
 
 from html import escape
+import os
+import secrets
+import stat
+
+
+def _open_temp(directory, name):
+    for _ in range(100):
+        temp = directory / f".{name}.{secrets.token_hex(8)}.tmp"
+        try:
+            return os.open(temp, os.O_RDWR | os.O_CREAT | os.O_EXCL, 0o666), temp
+        except FileExistsError:
+            continue
+    raise FileExistsError(f"{directory}: could not create a temporary file for {name}")
+
+
+def _write_atomic_preserving_symlink(save_path, page):
+    target = save_path.resolve() if save_path.is_symlink() else save_path
+    mode = stat.S_IMODE(target.stat().st_mode) if target.exists() else None
+    fd, temp = _open_temp(target.parent, target.name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            if mode is not None:
+                os.chmod(temp, mode)
+            stream.write(page)
+        temp.replace(target)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 def render(out, run, summary, rows, queries, *, redact_queries=False):
@@ -79,5 +106,5 @@ document.querySelector("#reset-filters").addEventListener("click",()=>{{
 }})
 </script></html>"""
     save_path = out / "report.html"
-    save_path.write_text(page, encoding="utf-8")
+    _write_atomic_preserving_symlink(save_path, page)
     print(save_path)
