@@ -96,7 +96,14 @@ const results = {{
 }};
 console.log(JSON.stringify(results));
 """
-        proc = subprocess.run([node, "-e", harness], check=True, capture_output=True, text=True)
+        proc = subprocess.run(
+            [node],
+            input=harness,
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
         results = json.loads(proc.stdout)
         self.assertEqual(results["exact"], ["AlphaExact Query"])
         self.assertEqual(results["mixedAscii"], ["AlphaExact Query"])
